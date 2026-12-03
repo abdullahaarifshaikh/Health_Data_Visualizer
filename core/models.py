@@ -8,7 +8,7 @@ def provider_name():
 
 
 def model_name():
-    return os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b') if provider_name() == 'groq' else os.getenv('GEMINI_MODEL', 'gemini-3.6-flash')
+    return os.getenv('GROQ_MODEL', 'openai/gpt-oss-120b') if provider_name() == 'groq' else os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite')
 
 
 def configured():

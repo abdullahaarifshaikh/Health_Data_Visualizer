@@ -7,6 +7,7 @@ import tarfile
 root = Path(__file__).resolve().parents[1]
 files = [root / 'app.py', root / 'requirements.txt']
 files += list((root / 'core').glob('*.py'))
+files += list((root / 'data').glob('health_lens_test_dataset.csv'))
 files += list((root / 'cloud').glob('*'))
 buffer = io.BytesIO()
 with tarfile.open(fileobj=buffer, mode='w:gz') as archive:

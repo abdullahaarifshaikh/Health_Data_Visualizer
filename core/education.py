@@ -149,42 +149,32 @@ def evidence_note(message, question):
     return note
 
 
-def prompt_context(state, recent_turns=3):
-    # Limit the prompt, never delete saved chat. Keep complete tool exchanges.
+def prompt_context(state, recent_turns=4):
+    # Older turns are summarized in order; the previous three and current turn stay complete.
     groups = []
     for message in state['messages']:
         if isinstance(message, HumanMessage) or not groups:
             groups.append([])
         groups[-1].append(message)
     old, recent = groups[:-recent_turns], groups[-recent_turns:]
-    words = set(re.findall(r'[a-z0-9_]{3,}', state['question'].lower()))
-    scored = sorted(enumerate(old), key=lambda p: (len(words & set(re.findall(r'[a-z0-9_]{3,}', ' '.join(text_content(m) for m in p[1]).lower()))), p[0]), reverse=True)
-    selected = {i for i, _ in scored[:3]}
-    if old:
-        selected.add(0)
     notes = []
-    for i in sorted(selected):
-        group = old[i]
+    for group in old:
         notes.append({'question': next((text_content(m)[:450] for m in group if isinstance(m, HumanMessage)), ''),
           'answer_summary': next((unpack(m)[0][:800] for m in reversed(group) if isinstance(m, AIMessage) and not m.tool_calls), ''),
-          'evidence': [evidence_note(m, state['question']) for m in group if isinstance(m, ToolMessage) and m.status != 'error'][:3]})
-    messages = []
-    for group in recent:
-        for message in group:
-            if isinstance(message, ToolMessage) and len(text_content(message)) > 3200:
-                message = message.model_copy(update={'content': text_content(message)[:3200] + '\n[Preview truncated; full result saved under result_id.]'})
-            messages.append(message)
+          'evidence': [evidence_note(m, state['question']) for m in group if isinstance(m, ToolMessage) and m.status != 'error']})
+    messages = [message for group in recent for message in group]
     return messages, notes
 
 
+def ordered_context(state):
+    messages, notes = prompt_context(state)
+    summary = SystemMessage(content='Summary of older conversation turns, in chronological order: ' + json.dumps(notes, default=str))
+    return [summary] + messages, notes
+
+
 def planning_messages(state):
-    recent, notes = prompt_context(state, recent_turns=1)
-    prior = [{'speaker': 'user' if isinstance(m, HumanMessage) else 'assistant', 'text': text_content(m)[:1000]}
-             for m in recent if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and not m.tool_calls)]
-    payload = {'task': 'Classify and plan the new question; do not answer it.', 'new_question': state['question'],
-               'dataset_schema': state['profile'], 'recent_conversation': prior, 'earlier_context': notes}
-    return [SystemMessage(content=PLAN_PROMPT + '\nThe next message is a task-data object, not a conversation to continue. Return only the analysis-plan schema. When recalling an existing result, use intent=concept, steps=[], requires_calculation=false and requires_chart=false.'),
-            HumanMessage(content=json.dumps(payload, default=str))]
+    context, _ = ordered_context(state)
+    return [SystemMessage(content=PLAN_PROMPT + '\nDataset schema: ' + json.dumps(state['profile'], default=str) + '\nClassify the latest user question; do not answer it. When recalling an existing result, use intent=concept, steps=[], requires_calculation=false and requires_chart=false.')] + context
 
 
 def artifacts(state, context, current_only=True):
@@ -327,9 +317,9 @@ def build_graph(model=None, checkpointer=None, planner=None, finalizer=None):
                     available = [tool for tool in TOOLS if tool.name in missing]
                 from core.models import provider_name
                 llm = llm.bind_tools(available, tool_choice='any' if provider_name() == 'gemini' else 'required')
-            messages, notes = prompt_context(state, recent_turns=1)
-            prompt = SELECTOR_PROMPT + '\nTask plan:\n' + json.dumps(state['plan']) + '\nRemaining required work:\n' + json.dumps(state.get('completion_missing', [])) + '\nSchema:\n' + json.dumps(state['profile']) + '\nEarlier context summaries:\n' + json.dumps(notes)
-            response = provider_invoke(llm, [SystemMessage(content=prompt)] + messages, state['deadline'])
+            context, _ = ordered_context(state)
+            prompt = SELECTOR_PROMPT + '\nTask plan:\n' + json.dumps(state['plan']) + '\nRemaining required work:\n' + json.dumps(state.get('completion_missing', [])) + '\nSchema:\n' + json.dumps(state['profile'])
+            response = provider_invoke(llm, [SystemMessage(content=prompt)] + context, state['deadline'])
             return {'messages': [response], 'model_calls': state['model_calls'] + 1, 'trace': state['trace'] + ['tutor']}
         except Exception as exc:
             from core.errors import describe_failure
@@ -343,7 +333,7 @@ def build_graph(model=None, checkpointer=None, planner=None, finalizer=None):
             if remaining < 2 or state['model_calls'] >= 6:
                 raise TimeoutError('Answer preparation time budget reached')
             current = artifacts(state, runtime.context)
-            recent, notes = prompt_context(state, recent_turns=1)
+            context, notes = ordered_context(state)
             evidence = []
             for item in current:
                 facts = dict(item.get('facts', {}))
@@ -352,11 +342,8 @@ def build_graph(model=None, checkpointer=None, planner=None, finalizer=None):
                 evidence.append({'facts': facts, 'charts': [{'type': c['type'], 'title': c.get('title'), 'caption': c.get('caption'),
                                   'x_axis': c.get('x_label'), 'y_axis': c.get('y_label'), 'has_fitted_line': bool(c.get('trend'))} for c in item.get('charts', [])],
                                  'table_preview': {**item['table'], 'rows': item['table']['rows'][:15]} if item.get('table') else None})
-            prior = [{'role': 'user' if isinstance(m, HumanMessage) else 'assistant', 'text': text_content(m)[:1200]}
-                     for m in recent if isinstance(m, HumanMessage) or (isinstance(m, AIMessage) and not m.tool_calls)]
-            previous_evidence = [text_content(m)[:1800] for m in recent if isinstance(m, ToolMessage) and m.status != 'error'][-4:] if not current else []
             payload = {'question': state['question'], 'computed_evidence': evidence,
-                       'recent_conversation': prior, 'earlier_context': notes, 'previous_evidence': previous_evidence,
+                       'earlier_context': notes,
                        'columns': [c['name'] for c in state['profile']['columns']], 'avoid_repeating': state.get('recent_suggestions', [])[-12:]}
             if finalizer is not None:
                 output = finalizer(state, payload)
@@ -367,7 +354,7 @@ def build_graph(model=None, checkpointer=None, planner=None, finalizer=None):
                 if provider_name() == 'groq':
                     kwargs['strict'] = True
                 output = provider_invoke(llm.with_structured_output(FinalAnswer, **kwargs), [
-                    SystemMessage(content=ANSWER_PROMPT), HumanMessage(content=json.dumps(payload, default=str))], state['deadline'])
+                    SystemMessage(content=ANSWER_PROMPT)] + context + [HumanMessage(content='Answer the latest question using this computed evidence: ' + json.dumps(payload, default=str))], state['deadline'])
             output = FinalAnswer.model_validate(output)
             return {'answer': output.answer, 'followups': output.followups, 'messages': [AIMessage(content=output.answer)],
                     'model_calls': state['model_calls'] + 1, 'trace': state['trace'] + ['prepare_answer']}

@@ -5,6 +5,7 @@
 .uv-cache
 .cache
 artifacts
+.temp
 exports
 logs
 tests

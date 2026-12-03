@@ -40,7 +40,7 @@ uv pip install --python .venv\Scripts\python.exe -r requirements.txt
 npm ci
 npm run assets
 Copy-Item .env.example .env
-# Set GROQ_API_KEY, or choose LLM_PROVIDER=gemini and set GOOGLE_API_KEY
+# Set GOOGLE_API_KEY and LLM_PROVIDER=gemini; GEMINI_MODEL defaults to gemini-3.5-flash-lite
 .\start.ps1
 ```
 
@@ -52,12 +52,15 @@ Vercel serves the website and Node gateway. The Python backend runs in a persist
 
 Configure `LLM_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `GOOGLE_API_KEY`, `GEMINI_MODEL`, `APP_PROXY_SECRET`, `SESSION_SECRET`, and `HEALTHLENS_SANDBOX_NAME` on the server as appropriate. Changing `LLM_PROVIDER` and the corresponding model setting switches the chat provider without changing the graph.
 
-Hobby sandbox sessions last up to 45 minutes and resume on demand within account quotas. Cold resumes restart the Python service; in-memory uploads and history must then be loaded again. The deployment snapshot includes dependencies but not live process memory. Python changes require uploading the allowlisted backend source and saving a fresh snapshot; pushing a website-only change deploys it through GitHub automatically. `cloud/start.sh` checks the deployment revision before starting the backend.
+To use Gemini 3.6 Flash later, set `GEMINI_MODEL=gemini-3.6-flash` in the environment and restart the backend. The same setting controls both the educational conversation and the optional PandasAI backend.
+
+Hobby sandbox sessions last up to 45 minutes and resume on demand within account quotas. Cold resumes restart the Python service; in-memory uploads and history must then be loaded again. The deployment snapshot includes dependencies but not live process memory. On each GitHub-triggered Vercel build, an allowlisted bundle of Python source and the synthetic sample is embedded in the gateway. The gateway updates the persistent Sandbox when this bundle changes, installs changed requirements, and restarts the backend for the new deployment. `cloud/start.sh` checks the deployment revision before starting the backend. Keep API keys in Vercel environment variables; builds do not bundle `.env`.
 
 ## Scope and limits
 
 - Education and descriptive exploration, not treatment decisions. Model prose still requires review; evidence checks are not a guarantee of correctness.
 - CSV/XLSX, first Excel worksheet, up to 100,000 rows and 150 columns. File limit: 10 MB locally, 4 MB hosted.
+- The built-in sample is synthetic health-tracking data with 180 records and 17 fields; it includes intentional missing values for analysis practice. See `docs/health-lens-test-prompts.md` for a graduated prompt set.
 - Missing/nonfinite pairs are excluded explicitly; no automatic imputation. Relationship plots show at most 2,000 points, with statistics computed over all complete pairs.
 - Numeric pie charts use labeled equal-width bins, not clinical thresholds. Table previews/exports include at most 200 rows.
 - Maximum eight active in-memory datasets; two-hour inactivity expiry. New uploads clear that browser's prior conversation. Restarting the service clears uploads and conversation.

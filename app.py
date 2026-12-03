@@ -209,17 +209,9 @@ def upload():
 
 @app.post('/api/sample')
 def sample():
-    import random
-    rng = random.Random(42)
-    rows = []
-    for i in range(180):
-        age = rng.randint(18, 80)
-        rows.append({'record_id': f'S{i+1:03}', 'age_years': age,
-                     'group': rng.choice(['Class A', 'Class B', 'Class C']),
-                     'heart_rate_bpm': rng.randint(55, 105),
-                     'systolic_bp_mmhg': round(100 + age * .35 + rng.gauss(0, 12)),
-                     'sleep_hours': round(rng.uniform(4.5, 9), 1) if i % 13 else None})
-    return jsonify(save_dataset(pd.DataFrame(rows), 'Synthetic classroom data'))
+    sample_path = Path(__file__).parent / 'data' / 'health_lens_test_dataset.csv'
+    frame = pd.read_csv(sample_path)
+    return jsonify(save_dataset(frame, 'Synthetic health tracking sample'))
 
 
 @app.post('/api/chat')

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "assets": "node scripts/build-vendor.mjs",
-    "build": "npm run assets && node scripts/build-web.mjs"
+    "build": "npm run assets && node scripts/build-web.mjs && node scripts/build-backend-bundle.mjs"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

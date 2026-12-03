@@ -14,5 +14,7 @@ artifacts/
 node_modules/
 .vercel/
 public/
+server/backend-bundle.generated.mjs
 static/vendor/
 .state/
+.temp/

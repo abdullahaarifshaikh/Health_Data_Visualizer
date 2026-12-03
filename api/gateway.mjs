@@ -1,11 +1,35 @@
 import {Sandbox} from '@vercel/sandbox';
 import {Readable} from 'node:stream';
 import {storage} from '../server/storage.mjs';
+import {digest as sourceDigest, requirementsDigest, files as backendFiles} from '../server/backend-bundle.generated.mjs';
 
 export const config = {api: {bodyParser: false}};
 const routes = new Set(['status', 'dataset', 'sample', 'upload', 'chat', 'clear', 'chats']);
 let ready;
 let readyUntil = 0;
+
+async function syncBackend(sandbox) {
+  const cwd = '/vercel/healthlens';
+  const installed = await sandbox.runCommand({cmd: 'bash',
+    args: ['-lc', `test "$(cat .healthlens-source-digest 2>/dev/null)" = "${sourceDigest}"`], cwd});
+  if (installed.exitCode === 0) return;
+  const sameRequirements = await sandbox.runCommand({cmd: 'bash',
+    args: ['-lc', `test "$(sha256sum requirements.txt | cut -d' ' -f1)" = "${requirementsDigest}"`], cwd});
+  const directories = [...new Set(backendFiles.map(file => file.path.split('/').slice(0, -1).join('/')).filter(Boolean))];
+  const mkdir = await sandbox.runCommand({cmd: 'mkdir', args: ['-p', ...directories.map(dir => `${cwd}/${dir}`)], sudo: true});
+  if (mkdir.exitCode !== 0) throw new Error('Backend source update failed');
+  await sandbox.writeFiles(backendFiles.map(file => ({path: `${cwd}/${file.path}`,
+    content: Buffer.from(file.content, 'base64')})));
+  if (sameRequirements.exitCode !== 0) {
+    const dependencies = await sandbox.runCommand({cmd: 'bash', cwd, sudo: true,
+      args: ['-lc', 'if command -v uv >/dev/null 2>&1; then uv pip install --python .venv/bin/python -r requirements.txt; else .venv/bin/python -m pip install -r requirements.txt; fi'],
+      timeoutMs: 180_000});
+    if (dependencies.exitCode !== 0) throw new Error('Backend dependencies update failed');
+  }
+  const marker = await sandbox.runCommand({cmd: 'bash', cwd, sudo: true,
+    args: ['-lc', `printf '%s' '${sourceDigest}' > .healthlens-source-digest`]});
+  if (marker.exitCode !== 0) throw new Error('Backend source update failed');
+}
 
 async function backend() {
   if (!process.env.APP_PROXY_SECRET || !process.env.SESSION_SECRET)
@@ -14,17 +38,18 @@ async function backend() {
   readyUntil = Date.now() + 20_000;
   ready = (async () => {
     const sandbox = await Sandbox.get({name: process.env.HEALTHLENS_SANDBOX_NAME || 'healthlens-backend'});
+    await syncBackend(sandbox);
     const result = await sandbox.runCommand({
       cmd: 'bash', args: ['cloud/start.sh'], cwd: '/vercel/healthlens', sudo: true,
       env: {
         GOOGLE_API_KEY: process.env.GOOGLE_API_KEY || '',
-        GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
+        GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
         GROQ_API_KEY: process.env.GROQ_API_KEY || '',
         GROQ_MODEL: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
         LLM_PROVIDER: process.env.LLM_PROVIDER || 'gemini',
         APP_PROXY_SECRET: process.env.APP_PROXY_SECRET,
         SESSION_SECRET: process.env.SESSION_SECRET,
-        HEALTHLENS_REVISION: process.env.VERCEL_GIT_COMMIT_SHA || 'education-v2',
+        HEALTHLENS_REVISION: `${sourceDigest}:${process.env.VERCEL_URL || 'local'}`,
         ANALYSIS_BACKEND: process.env.ANALYSIS_BACKEND || 'education',
         HOST: '0.0.0.0', PORT: '5000', PYTHONUTF8: '1',
         HEALTHLENS_STORAGE_URL: 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'health-data-visualizer-eight.vercel.app') + '/api/storage'

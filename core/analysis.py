@@ -39,7 +39,7 @@ class PandasAIBackend:
             from pandasai_litellm.litellm import LiteLLM
         except ImportError as exc:
             raise SetupError('Install requirements.txt in the project Python 3.11 environment first.') from exc
-        llm = LiteLLM(model='gemini/' + os.getenv('GEMINI_MODEL', 'gemini-3.6-flash'), api_key=key, timeout=60)
+        llm = LiteLLM(model='gemini/' + os.getenv('GEMINI_MODEL', 'gemini-3.5-flash-lite'), api_key=key, timeout=60)
         # Configuration is process-global in PandasAI. Serialize configuration and execution.
         with self._lock:
             pai.config.set({'llm': llm, 'max_retries': 1, 'save_logs': False})

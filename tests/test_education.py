@@ -230,18 +230,25 @@ class TutorTests(unittest.TestCase):
         self.assertEqual(state['result']['evidence'][0]['rows'], 5)
         self.assertTrue(state['reused_result_ids'])
 
-    def test_planner_receives_conversation_as_task_data_not_a_chat_to_continue(self):
-        question = 'Recall the earlier correlation; do not redo it.'
-        state = {'question': question, 'profile': {'columns': []}, 'messages': [
-            HumanMessage(content='Compare the measurements.'), AIMessage(content='The saved r is -0.096 with 166 pairs.'),
-            HumanMessage(content=question)]}
+    def test_planner_receives_three_complete_turns_after_older_summary(self):
+        question = 'Explain that chart.'
+        history = []
+        for index in range(5):
+            history.extend([HumanMessage(content=f'Question {index}'),
+                call('calculate_statistics', {'operation': 'count', 'columns': ['sleep_hours']}, f'call-{index}'),
+                ToolMessage(content=f'Full evidence {index}', tool_call_id=f'call-{index}'),
+                AIMessage(content=f'Answer {index}')])
+        state = {'question': question, 'profile': {'columns': []}, 'messages': history + [HumanMessage(content=question)]}
         messages = planning_messages(state)
-        self.assertEqual(len(messages), 2)
         self.assertIsInstance(messages[0], SystemMessage)
-        self.assertIsInstance(messages[1], HumanMessage)
-        payload = json.loads(messages[1].content)
-        self.assertEqual(payload['new_question'], question)
-        self.assertIn('do not answer', payload['task'])
-        self.assertIn('166', json.dumps(payload['earlier_context']))
+        summary = messages[1].content
+        self.assertIn('Question 0', summary)
+        self.assertIn('Question 1', summary)
+        self.assertNotIn('Question 2', summary)
+        self.assertEqual([m.content for m in messages[2:] if isinstance(m, HumanMessage)],
+                         ['Question 2', 'Question 3', 'Question 4', question])
+        self.assertEqual([m.content for m in messages[2:] if isinstance(m, ToolMessage)],
+                         ['Full evidence 2', 'Full evidence 3', 'Full evidence 4'])
+        self.assertEqual(messages[-1].content, question)
 
 if __name__=='__main__': unittest.main()

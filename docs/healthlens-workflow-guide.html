@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How HealthLens answers a question</title>
+  <style>
+    :root { color-scheme: light; --ink:#16383b; --muted:#506467; --line:#bdd6d0; --green:#16715f; --pale:#eaf5f0; --blue:#e7f1f8; --amber:#fff2d7; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:#f6f8f4; color:var(--ink); font:16px/1.55 system-ui,Segoe UI,Arial,sans-serif; }
+    header { padding:44px max(24px,calc((100vw - 1040px)/2)) 28px; background:linear-gradient(130deg,#0c4e49,#217c69); color:white; }
+    h1 { margin:0 0 10px; font-size:clamp(2rem,5vw,3.2rem); line-height:1.12; }
+    header p { max-width:760px; margin:0; color:#dcf1e9; font-size:1.1rem; }
+    main { max-width:1088px; margin:auto; padding:28px 24px 80px; }
+    h2 { margin:40px 0 14px; font-size:1.55rem; }
+    h3 { margin:0 0 8px; font-size:1.1rem; }
+    p { margin:0 0 12px; }
+    .lead,.note { padding:17px 20px; border-radius:14px; background:white; border:1px solid #dce8e1; }
+    .note { background:var(--amber); border-color:#efdfb5; }
+    .chips { display:flex; flex-wrap:wrap; gap:9px; margin-top:16px; }
+    .chip { background:#eaf5f0; border:1px solid #b8d8cb; border-radius:100px; padding:5px 12px; font-weight:650; font-size:.88rem; }
+    .chip.llm { background:#fef0d2; border-color:#e7c774; }
+    .figure { background:white; border:1px solid #dce8e1; border-radius:20px; box-shadow:0 10px 38px #183d3610; padding:14px; overflow-x:auto; }
+    svg { display:block; min-width:790px; width:100%; height:auto; }
+    .node { fill:#edf6f2; stroke:#9dcbb8; stroke-width:2; rx:14; }
+    .model { fill:#fff3d9; stroke:#e0bb6a; }
+    .data { fill:#e9f2fa; stroke:#a8c7de; }
+    .terminal { fill:#174f49; stroke:#174f49; }
+    .svg-title { font:700 20px system-ui,sans-serif; fill:#16383b; text-anchor:middle; }
+    .svg-sub { font:14px system-ui,sans-serif; fill:#466367; text-anchor:middle; }
+    .svg-light { fill:white; }
+    .svg-label { font:700 14px system-ui,sans-serif; fill:#38635e; }
+    .arrow { fill:none; stroke:#5b9587; stroke-width:3; marker-end:url(#arrowhead); }
+    .loop { fill:none; stroke:#b47919; stroke-width:3; marker-end:url(#amberhead); }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:13px; }
+    .card { background:white; border:1px solid #dce8e1; border-radius:14px; padding:19px; }
+    .card.llm { border-left:5px solid #d79d38; }
+    .card.code { border-left:5px solid #6ab09a; }
+    .step { font-size:.76rem; font-weight:800; letter-spacing:.09em; text-transform:uppercase; color:#52746d; }
+    code { background:#e8eeeb; border-radius:4px; padding:1px 5px; font-size:.9em; }
+    table { border-collapse:collapse; width:100%; background:white; border-radius:12px; overflow:hidden; }
+    th,td { text-align:left; padding:11px 13px; border-bottom:1px solid #dfebe6; vertical-align:top; }
+    th { background:#e8f2ed; }
+    .small { color:var(--muted); font-size:.91rem; }
+    @media (max-width:700px) { .grid { grid-template-columns:1fr; } main { padding:20px 14px 60px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>How HealthLens answers a question</h1>
+    <p>A visual walk through the actual LangGraph workflow: what each step does, which steps call the LLM, how tools run, and how earlier chat is supplied.</p>
+  </header>
+  <main>
+    <div class="lead">
+      <strong>The short version:</strong> The app stores your question, plans the work, calculates evidence with tools, asks the model to explain it, checks the explanation, and returns the answer with charts. If a calculation or chart is still missing, the workflow loops back to choose another tool.
+      <div class="chips"><span class="chip llm">Yellow = LLM call</span><span class="chip">Green = application logic</span><span class="chip" style="background:var(--blue)">Blue = tool execution</span></div>
+    </div>
+
+    <h2>1. The complete graph</h2>
+    <div class="figure" role="img" aria-label="Flow from START through understand question, plan analysis, check completion, tutor, tools, check completion, prepare answer, verify explanation, respond and END. Incomplete work loops from check completion to tutor.">
+      <svg viewBox="0 0 960 1160" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="arrowhead" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9Z" fill="#5b9587"/></marker><marker id="amberhead" markerWidth="9" markerHeight="9" refX="7" refY="4.5" orient="auto"><path d="M0 0 L9 4.5 L0 9Z" fill="#b47919"/></marker></defs>
+        <rect x="372" y="18" width="225" height="47" class="terminal"/><text x="484" y="48" class="svg-title svg-light">START</text>
+        <path d="M484 65 V88" class="arrow"/>
+        <rect x="315" y="92" width="338" height="72" class="node"/><text x="484" y="121" class="svg-title">understand_question</text><text x="484" y="146" class="svg-sub">Validate + append question to state</text>
+        <path d="M484 164 V189" class="arrow"/>
+        <rect x="315" y="193" width="338" height="72" class="node model"/><text x="484" y="222" class="svg-title">plan_analysis</text><text x="484" y="247" class="svg-sub">LLM #1: decide required work</text>
+        <path d="M484 265 V289" class="arrow"/>
+        <rect x="315" y="293" width="338" height="72" class="node"/><text x="484" y="322" class="svg-title">check_completion</text><text x="484" y="347" class="svg-sub">What work is still missing?</text>
+        <path d="M484 365 V390" class="arrow"/><text x="504" y="383" class="svg-label">needs work</text>
+        <rect x="315" y="394" width="338" height="72" class="node model"/><text x="484" y="423" class="svg-title">tutor</text><text x="484" y="448" class="svg-sub">LLM: choose tool calls + arguments</text>
+        <path d="M484 466 V491" class="arrow"/><text x="504" y="484" class="svg-label">tool calls</text>
+        <rect x="315" y="495" width="338" height="72" class="node data"/><text x="484" y="524" class="svg-title">tools</text><text x="484" y="549" class="svg-sub">ToolNode runs calculations / charts</text>
+        <path d="M484 567 V592" class="arrow"/>
+        <rect x="315" y="596" width="338" height="72" class="node"/><text x="484" y="625" class="svg-title">check_completion</text><text x="484" y="650" class="svg-sub">Did the tools finish the plan?</text>
+        <path d="M653 631 H814 V430 H657" class="loop"/><text x="675" y="586" class="svg-label" style="fill:#986310">missing work: repeat</text>
+        <path d="M484 668 V693" class="arrow"/><text x="504" y="686" class="svg-label">complete</text>
+        <rect x="315" y="697" width="338" height="72" class="node model"/><text x="484" y="726" class="svg-title">prepare_answer</text><text x="484" y="751" class="svg-sub">LLM: explain calculated evidence</text>
+        <path d="M484 769 V794" class="arrow"/>
+        <rect x="315" y="798" width="338" height="72" class="node"/><text x="484" y="827" class="svg-title">verify_explanation</text><text x="484" y="852" class="svg-sub">Check known unsupported claims</text>
+        <path d="M484 870 V895" class="arrow"/>
+        <rect x="315" y="899" width="338" height="72" class="node"/><text x="484" y="928" class="svg-title">respond</text><text x="484" y="953" class="svg-sub">Assemble answer, evidence + charts</text>
+        <path d="M484 971 V996" class="arrow"/>
+        <rect x="372" y="1000" width="225" height="47" class="terminal"/><text x="484" y="1030" class="svg-title svg-light">END</text>
+        <path d="M315 128 H140 V929 H310" class="arrow"/><text x="26" y="505" class="svg-label">simple greeting → reply_social → respond</text>
+        <text x="42" y="1095" class="svg-sub" style="text-anchor:start">The repeated check_completion boxes represent the same graph node visited more than once.</text>
+      </svg>
+    </div>
+    <p class="small">There are also short paths: a greeting uses <code>reply_social</code>; a question needing no new tool work can go from the first completion check to <code>prepare_answer</code>. An error can produce a partial answer using completed evidence.</p>
+
+    <h2>2. What each block actually does</h2>
+    <div class="grid">
+      <div class="card code"><div class="step">Application code</div><h3>understand_question</h3><p>Checks the question, appends it as a <code>HumanMessage</code>, reads the dataset profile, marks the start of this turn, and resets counters, errors and the time budget. It does not ask the LLM to interpret the question.</p></div>
+      <div class="card llm"><div class="step">LLM call</div><h3>plan_analysis</h3><p>Gets the schema and chat context. Returns a structured plan with an intent, goal, required steps, and flags for calculation and chart. The app enforces requirements such as “a chart request needs a chart.” No data tool runs here.</p></div>
+      <div class="card code"><div class="step">Application code</div><h3>check_completion</h3><p>Compares planned steps with completed tool results. If something is missing, it directs the graph to <code>tutor</code>. If all required work is present, it directs the graph to <code>prepare_answer</code>. It can reuse appropriate saved dataset results.</p></div>
+      <div class="card llm"><div class="step">LLM call each visit</div><h3>tutor</h3><p>Receives the plan, what is missing, schema and chat context. It chooses the next tool call(s) and fills in their arguments. It may be visited repeatedly. Its job is tool selection, not the final prose answer.</p></div>
+      <div class="card" style="border-left:5px solid #76a9d3"><div class="step">Tool execution</div><h3>tools</h3><p>LangGraph’s <code>ToolNode</code> executes the chosen tools. They inspect records, compute statistics, run a restricted SQL query or prepare chart data. Results become <code>ToolMessage</code>s; saved artifacts have result IDs.</p></div>
+      <div class="card llm"><div class="step">LLM call</div><h3>prepare_answer</h3><p>Receives the current computed evidence, chart metadata and chat context. It writes the explanation and optional follow-up suggestions. It cannot see the rendered chart pixels, so it should explain axes and calculations from metadata.</p></div>
+      <div class="card code"><div class="step">Application code</div><h3>verify_explanation</h3><p>Checks for some known unsupported claims and an overly long explanation. This is a limited guardrail, not a complete scientific or medical fact checker.</p></div>
+      <div class="card code"><div class="step">Application code</div><h3>respond</h3><p>Packages the answer, charts, tables, evidence and workflow trace for the browser. If the model failed or the wording failed verification, it may show a calculation-based fallback and mark the response partial.</p></div>
+    </div>
+
+    <h2>3. What the model sees from chat history</h2>
+    <div class="lead"><strong>In order:</strong> system instructions and dataset schema → summary of every older turn → the previous three turns in full (user questions, assistant messages, tool calls and tool results) → the current turn and latest question. During answer writing, the current calculated evidence is added as well.</div>
+    <p style="margin-top:12px">LangGraph stores the message state in a SQLite checkpoint under a thread ID made from the dataset and active chat. The app also saves the visible responses and tool artifacts in that chat’s workspace. Starting a new chat uses a new thread; clearing a chat removes its checkpoint and artifacts.</p>
+
+    <h2>4. Read your actual workflow trace</h2>
+    <div class="lead"><code>understand_question → plan_analysis → check_completion → tutor → tools → check_completion → tutor → tools → check_completion → prepare_answer → verify_explanation → respond</code></div>
+    <table style="margin-top:15px"><thead><tr><th>Part of your trace</th><th>Meaning</th></tr></thead><tbody>
+      <tr><td>First completion check</td><td>The plan required work that had not been done yet.</td></tr>
+      <tr><td>First tutor → tools</td><td>The LLM chose tool calls; ToolNode ran them.</td></tr>
+      <tr><td>Second completion check</td><td>At least one required step was still missing, so the graph looped.</td></tr>
+      <tr><td>Second tutor → tools</td><td>The LLM selected more tool work; ToolNode ran it.</td></tr>
+      <tr><td>Final completion check</td><td>The required work was present; the graph moved to explanation.</td></tr>
+      <tr><td>Prepare → verify → respond</td><td>The model wrote an answer; code checked it and assembled the visible response.</td></tr>
+    </tbody></table>
+    <p class="small" style="margin-top:10px">That trace contains four LLM steps: one planner call, two tutor calls and one answer call. Provider retries can add API requests inside a step. The trace alone does not identify which exact tools ran in each round.</p>
+
+    <h2>5. Your sleep histogram as an example</h2>
+    <div class="note"><p><strong>Question:</strong> “Make a histogram of sleep hours. How many records were excluded because sleep is missing?”</p><p><strong>Calculated evidence:</strong> 180 total records, 170 with a sleep value, 10 excluded, and a histogram of the 170 values. The mean is about 7.18 hours. If the explanation model hits its provider rate limit, the completed chart and evidence can still appear with a partial-answer notice.</p></div>
+    <p class="small" style="margin-top:18px">This guide describes the local implementation in <code>core/education.py</code>, <code>core/teaching_tools.py</code>, <code>core/storage.py</code> and <code>app.py</code>.</p>
+  </main>
+</body>
+</html>

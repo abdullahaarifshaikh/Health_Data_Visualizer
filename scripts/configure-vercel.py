@@ -11,7 +11,7 @@ values = dotenv_values(root / '.env')
 key = values.get('GOOGLE_API_KEY') or values.get('GEMINI_API_KEY')
 if not key:
     raise SystemExit('No local Gemini key configured.')
-variables = {'GOOGLE_API_KEY': key, 'GEMINI_MODEL': values.get('GEMINI_MODEL', 'gemini-3.6-flash'),
+variables = {'GOOGLE_API_KEY': key, 'GEMINI_MODEL': values.get('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
              'APP_PROXY_SECRET': secrets.token_urlsafe(48), 'SESSION_SECRET': secrets.token_urlsafe(48),
              'HEALTHLENS_SANDBOX_NAME': 'healthlens-education'}
 cli = shutil.which('vercel.cmd') or shutil.which('vercel')
