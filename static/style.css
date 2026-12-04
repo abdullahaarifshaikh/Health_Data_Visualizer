@@ -42,5 +42,18 @@ header{height:48px;padding:0 20px}.header-actions{gap:8px}header .text-button{pa
 #account-form div { display: flex; gap: 8px; flex-wrap: wrap; }
 #account-error { margin: 0; }
 
-.welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
-.welcome-actions button { min-height: 44px; }
+.welcome-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+  width: min(100%, 370px);
+  margin-inline: auto;
+}
+.welcome-actions > button {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  justify-content: center;
+}
