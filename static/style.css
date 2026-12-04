@@ -32,3 +32,12 @@
 /* Compact toolbar leaves more room for the conversation. */
 header{height:48px;padding:0 20px}.header-actions{gap:8px}header .text-button{padding:6px 11px;font-size:12px}header .icon-button{font-size:17px;padding:3px 9px}
 @media(max-width:720px){header{padding:0 14px}.header-actions{gap:6px}header .text-button{padding:6px 9px}}
+
+#account-panel { display: none; }
+.signed-out #account-panel { display: grid; place-items: center; min-height: 100dvh; width: 100%; padding: 24px; }
+.signed-out #sidebar, .signed-out main { display: none; }
+#account-form { display: grid; gap: 16px; width: min(100%, 360px); }
+#account-form label { display: grid; gap: 6px; }
+#account-form input { padding: 10px; border: 1px solid; border-radius: 8px; font: inherit; }
+#account-form div { display: flex; gap: 8px; flex-wrap: wrap; }
+#account-error { margin: 0; }

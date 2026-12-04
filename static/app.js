@@ -1,5 +1,5 @@
 const $ = selector => document.querySelector(selector);
-let dataset = null, busy = false;
+let dataset = null, busy = false, currentRun = null;
 const MAX_UPLOAD_MB = window.HEALTHLENS_UPLOAD_LIMIT_MB || 10;
 const el = (tag, text, cls) => {
   const node = document.createElement(tag);
@@ -54,7 +54,19 @@ function disposeCharts() {
 }
 
 function showDataset(data) {
-  dataset = data;
+  dataset = data.name ? data : null;
+  if (!dataset) {
+    disposeCharts();
+    $('#conversation').replaceChildren();
+    $('#suggestions').replaceChildren();
+    $('#welcome').hidden = false;
+    $('#overview').hidden = true;
+    $('#dataset-name').textContent = 'No dataset yet';
+    $('#view-data').disabled = true;
+    renderChats(data);
+    setBusy(busy);
+    return;
+  }
   $('#welcome').hidden = true; $('#overview').hidden = false;
   $('#dataset-name').textContent = data.name;
   $('#dataset-title').textContent = data.name;
@@ -93,9 +105,10 @@ function questionButton(question) {
 
 function setBusy(value) {
   busy = value;
-  for (const selector of ['#upload-button', '#sample', '#clear', '#new-chat']) $(selector).disabled = value || (selector !== '#upload-button' && selector !== '#sample' && !dataset);
+  for (const selector of ['#upload-button', '#sample', '#clear', '#new-chat']) $(selector).disabled = value || (selector === '#clear' && !dataset);
   document.querySelectorAll('#chat-list button').forEach(button => button.disabled = value);
   $('#send').disabled = value || !dataset;
+  $('#logout').disabled = value;
   document.querySelectorAll('.suggestions button, .followups button').forEach(button => button.disabled = value);
   $('#composer-hint').textContent = value ? 'Working through your question…' : 'Ask a question or follow up · Enter to send';
 }
@@ -165,9 +178,9 @@ function renderAnswer(card, result, trace) {
   }
 }
 
-async function ask(question, onProgress) {
+async function ask(question, run, onProgress) {
   const response = await fetch('/api/chat', {method: 'POST',
-    headers: {'Content-Type': 'application/json', 'Accept': 'application/x-ndjson'}, body: JSON.stringify({question})});
+    headers: {'Content-Type': 'application/json', 'Accept': 'application/x-ndjson'}, body: JSON.stringify({question, run_id: run.id}), signal: run.controller.signal});
   if (!response.ok) {
     let error; try { error = (await response.json()).error; } catch { /* proxy error */ }
     throw Error(error || 'The tutor is temporarily unavailable. Please retry shortly.');
@@ -179,7 +192,7 @@ async function ask(question, onProgress) {
     const event = JSON.parse(line);
     if (event.type === 'progress') onProgress(event.message);
     if (event.type === 'error') throw Error(event.error);
-    if (event.type === 'result') answer = event;
+    if (event.type === 'result' || event.type === 'stopped') answer = event;
   }
   try {
     while (true) {
@@ -212,11 +225,11 @@ $('#clear').onclick = async () => {
   if (busy) return;
   await changeChat('clear');
 };
-async function changeChat(action, id) {
-  if (busy || !dataset) return;
+async function changeChat(action, id, datasetId) {
+  if (busy) return;
   setBusy(true);
   try {
-    showDataset(await api('/api/chats', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action, id})}));
+    showDataset(await api('/api/chats', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({action, id, dataset_id: datasetId})}));
     $('#question').value = ''; notice('');
   } catch (error) { notice(error.message); }
   finally { setBusy(false); }
@@ -226,7 +239,7 @@ function renderChats(data) {
   for (const chat of data.chats || []) {
     const button = el('button', chat.title, chat.id === data.active_chat ? 'chat-link selected' : 'chat-link');
     button.title = chat.title; button.setAttribute('aria-current', chat.id === data.active_chat ? 'true' : 'false');
-    button.onclick = () => changeChat('select', chat.id); $('#chat-list').append(button);
+    button.onclick = () => changeChat('select', chat.id, chat.dataset_id); $('#chat-list').append(button);
   }
 }
 $('#new-chat').onclick = () => changeChat('new');
@@ -259,20 +272,77 @@ $('#chat-form').onsubmit = async event => {
   card.append(loading); turn.append(card); $('#conversation').append(turn); $('#question').value = '';
   resizeComposer();
   turn.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+  const run = {id: crypto.randomUUID(), controller: new AbortController(), stopped: false};
+  currentRun = run;
+  $('#stop').hidden = false;
+  $('#stop').disabled = false;
   const started = Date.now(); let phase = 'Reading your question';
   const timer = setInterval(() => { loading.textContent = `${phase} · ${Math.floor((Date.now() - started) / 1000)}s`; }, 1000);
   try {
-    const data = await ask(question, message => { phase = message; loading.textContent = message; });
+    const data = await ask(question, run, message => { phase = message; loading.textContent = message; });
+    if (run.stopped || data.type === 'stopped') { turn.remove(); notice('Answer stopped.'); return; }
     renderAnswer(card, data.result, data.trace);
     const updated = await api('/api/dataset'); dataset = updated; renderChats(updated);
   } catch (error) {
+    if (run.stopped) { turn.remove(); notice('Answer stopped.'); return; }
     card.classList.add('error'); card.replaceChildren(el('div', 'LET’S TRY THAT AGAIN', 'response-label'), el('p', error.message));
     $('#question').value = question;
-  } finally { clearInterval(timer); setBusy(false); }
+  } finally { clearInterval(timer); currentRun = null; $('#stop').hidden = true; setBusy(false); }
 };
 
-Promise.all([api('/api/status'), api('/api/dataset')]).then(([status, data]) => {
+$('#stop').onclick = async () => {
+  const run = currentRun;
+  if (!run) return;
+  $('#stop').disabled = true;
+  run.stopped = true;
+  try {
+    await api('/api/cancel', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({run_id: run.id}), signal: AbortSignal.timeout(2000)});
+  } catch (error) {
+    notice(error.message);
+  } finally {
+    run.controller.abort();
+  }
+};
+
+async function openWorkspace() {
+  const [status, data] = await Promise.all([api('/api/status'), api('/api/dataset')]);
   $('#model-status').textContent = status.model;
-  if (!status.configured) notice('Add the selected provider’s API key to the local .env file to enable the tutor. You can explore sample data now.');
-  if (data.name) showDataset(data);
-}).catch(error => notice(error.message));
+  showDataset(data);
+  document.body.classList.remove('signed-out');
+  if (!status.configured) notice('The model API key is missing. You can still explore sample data.');
+}
+
+function accountAction(action, fields = {}) {
+  return api('/api/account', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({action, ...fields})});
+}
+
+$('#account-form').onsubmit = async event => {
+  event.preventDefault();
+  const buttons = [...event.currentTarget.querySelectorAll('button')];
+  buttons.forEach(button => { button.disabled = true; });
+  $('#account-error').textContent = '';
+  try {
+    await accountAction(event.submitter.value, {login_id: $('#login-id').value, password: $('#password').value});
+    $('#password').value = '';
+    await openWorkspace();
+  } catch (error) { $('#account-error').textContent = error.message; }
+  finally { buttons.forEach(button => { button.disabled = false; }); }
+};
+
+$('#logout').onclick = async () => {
+  setBusy(true);
+  try {
+    await accountAction('logout');
+    document.body.classList.add('signed-out');
+    showDataset({});
+    $('#question').value = '';
+    notice('');
+  } catch (error) { notice(error.message); }
+  finally { setBusy(false); }
+};
+
+api('/api/account').then(account => {
+  if (account.login_id) return openWorkspace();
+}).catch(error => { $('#account-error').textContent = error.message; });

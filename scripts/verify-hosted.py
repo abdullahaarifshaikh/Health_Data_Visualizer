@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import shutil
+import os
 import subprocess
 import time
 
@@ -14,11 +15,12 @@ def call(route, payload=None, stream=False):
     args = [cli, 'curl', '/api/' + route, '--deployment', base, '--scope', 'abdullahaarif3-9707',
             '--', '--silent', '--show-error', '--cookie-jar', jar, '--cookie', jar, '--max-time', '180']
     if payload is not None:
-        args += ['--request', 'POST', '--header', 'Content-Type: application/json', '--data-binary', json.dumps(payload)]
+        args += ['--request', 'POST', '--header', 'Content-Type: application/json', '--data-binary', '@-']
     if stream:
         args += ['--header', 'Accept: application/x-ndjson', '--no-buffer']
     started = time.monotonic()
-    result = subprocess.run(args, cwd=root, text=True, encoding='utf-8', errors='replace', capture_output=True, timeout=190)
+    result = subprocess.run(args, cwd=root, text=True, encoding='utf-8', errors='replace', capture_output=True, timeout=190,
+                            input=json.dumps(payload) if payload is not None else None)
     if result.returncode:
         raise RuntimeError('Hosted request failed; CLI exit ' + str(result.returncode))
     if stream:
@@ -33,6 +35,11 @@ status, _ = call('status')
 assert status.get('workflow_version') == 'planned-composable-v2', status
 assert status.get('memory_backend') == 'sqlite+private_blob', status
 print('Hosted planned workflow and private persistence are active.', flush=True)
+account, _ = call('account')
+if not account.get('login_id'):
+    account, _ = call('account', {'action': 'login', 'login_id': os.environ['HEALTHLENS_TEST_LOGIN'],
+                                  'password': os.environ['HEALTHLENS_TEST_PASSWORD']})
+assert account.get('login_id'), account
 sample, _ = call('sample', {})
 assert sample['profile']['rows'] == 180
 cases = [
@@ -65,9 +72,9 @@ for label, question in cases:
         assert '0.096' in result['answer'] or '0.10' in result['answer'] or '0.1' in result['answer']
 restored, _ = call('dataset')
 assert len(restored['conversation']) == len(cases)
-active = restored['active_chat']
+active = next(chat for chat in restored['chats'] if chat['id'] == restored['active_chat'])
 fresh, _ = call('chats', {'action': 'new'})
-assert fresh['conversation'] == [] and fresh['profile']['rows'] == 180
-restored, _ = call('chats', {'action': 'select', 'id': active})
+assert 'name' not in fresh and active in fresh['chats']
+restored, _ = call('chats', {'action': 'select', 'id': active['id'], 'dataset_id': active['dataset_id']})
 assert len(restored['conversation']) == len(cases)
 print('Hosted greeting, overview, charts, multi-variable analysis, older recall and chat isolation passed.', flush=True)

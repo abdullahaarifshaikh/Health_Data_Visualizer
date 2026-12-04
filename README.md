@@ -28,7 +28,7 @@ graph LR
 
 Plain, unfiltered relationships and distribution requests can go directly to a calculation tool, followed by one explanatory model call. Other questions use a model → tools → explanation flow. At most two tool rounds and three model calls are allowed. Provider retries are disabled and individual model requests are bounded. If the model fails after a calculation, the evidence and chart remain available with a calculation-based explanation. Certain failed grounding checks also use this explicit fallback.
 
-Conversation history includes the previous questions, answers and tool evidence, scoped to the browser's dataset. Four turns are retained and restored on refresh. This is in-memory conversational state, not a durable LangGraph checkpoint. Progress updates stream to the browser as NDJSON.
+Sign in with a login ID and password to access your saved chats and datasets across browsers. Each chat has its own analysis context. New chat opens the dataset picker. A browser with an existing guest workspace can carry it over when creating an account. Progress updates stream to the browser as NDJSON.
 
 ## Run locally
 
@@ -54,7 +54,13 @@ Configure `LLM_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `GOOGLE_API_KEY`, `GEMIN
 
 To use Gemini 3.6 Flash later, set `GEMINI_MODEL=gemini-3.6-flash` in the environment and restart the backend. The same setting controls both the educational conversation and the optional PandasAI backend.
 
-Hobby sandbox sessions last up to 45 minutes and resume on demand within account quotas. Cold resumes restart the Python service; in-memory uploads and history must then be loaded again. The deployment snapshot includes dependencies but not live process memory. On each GitHub-triggered Vercel build, an allowlisted bundle of Python source and the synthetic sample is embedded in the gateway. The gateway updates the persistent Sandbox when this bundle changes, installs changed requirements, and restarts the backend for the new deployment. `cloud/start.sh` checks the deployment revision before starting the backend. Keep API keys in Vercel environment variables; builds do not bundle `.env`.
+Hobby sandbox sessions last up to 45 minutes and resume on demand within account quotas. Cold resumes restart the Python service and restore account workspaces from private storage on demand. The deployment snapshot includes dependencies but not live process memory. On each GitHub-triggered Vercel build, an allowlisted bundle of Python source and the synthetic sample is embedded in the gateway. The gateway updates the persistent Sandbox when this bundle changes, installs changed requirements, and restarts the backend for the new deployment. `cloud/start.sh` checks the deployment revision before starting the backend. Keep API keys in Vercel environment variables; builds do not bundle `.env`.
+
+### Changing the storage provider
+
+Vercel Blob is the default. Set the gateway environment variable `HEALTHLENS_STORAGE_URL` to an HTTPS service that implements the same private key/value contract as `server/storage.mjs`: authenticated GET/POST via `X-HealthLens-Storage`, missing keys return 404, and writes may overwrite a key. An adapter can map those requests to S3 or Cloud Storage. The Python backend uses the same snapshot format with either provider.
+
+To migrate, pause workspace writes, copy every workspace manifest and the chunks it references under the same logical keys, then change the endpoint and restart the backend. Verify account sign-in and an existing chat before retiring the previous storage. Keep the session signing secret stable to preserve existing sessions.
 
 ## Scope and limits
 
@@ -63,7 +69,7 @@ Hobby sandbox sessions last up to 45 minutes and resume on demand within account
 - The built-in sample is synthetic health-tracking data with 180 records and 17 fields; it includes intentional missing values for analysis practice. See `docs/health-lens-test-prompts.md` for a graduated prompt set.
 - Missing/nonfinite pairs are excluded explicitly; no automatic imputation. Relationship plots show at most 2,000 points, with statistics computed over all complete pairs.
 - Numeric pie charts use labeled equal-width bins, not clinical thresholds. Table previews/exports include at most 200 rows.
-- Maximum eight active in-memory datasets; two-hour inactivity expiry. New uploads clear that browser's prior conversation. Restarting the service clears uploads and conversation.
+- A local SQLite workspace holds account credentials (password hashes), datasets and chat checkpoints. On Vercel, private object storage holds portable SQLite snapshots.
 - Model requests include schema and computed summaries; query result previews may include dataset values. Use public or synthetic teaching datasets for this prototype.
 - Groq and Gemini both have request/token quotas. One question can require multiple model requests; no automatic paid-provider fallback is configured.
 
@@ -87,3 +93,11 @@ Tests cover the exact heart-rate/sleep relationship question, follow-up state, c
 - [Groq models](https://console.groq.com/docs/models) and [limits](https://console.groq.com/docs/rate-limits)
 - [PandasAI Agent](https://docs.pandas-ai.com/v3/agent)
 - [Vercel Sandbox](https://vercel.com/docs/sandbox)
+
+## Account and chat rollout
+
+This release adds login ID and password, account-scoped chat history, a dataset picker for every new chat, and Stop for streamed answers. Existing guest chats can move to a new account created from the same browser. Google sign-in and alternate storage adapters are future integrations.
+
+Run `npm run build` and `python -m unittest discover -s tests -v` before deploying. After deployment, verify sign-in from a separate browser session, restore a saved chat, start a new chat and confirm the dataset picker appears, then stop an answer. Keep the existing production session signing secret and private storage configuration so current browser sessions can still be recognized.
+
+Release verification (2026-12-04): The production build and all 41 backend tests passed. The local browser check did not complete. Production deploys from GitHub's `main` branch.

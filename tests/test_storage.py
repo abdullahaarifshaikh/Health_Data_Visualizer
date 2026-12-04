@@ -47,6 +47,8 @@ class StorageTests(unittest.TestCase):
 
     def test_web_checkpoint_history_survives_cache_and_connection_restart(self):
         client = web.app.test_client()
+        with client.session_transaction() as session:
+            session.update(login_id='test', owner=__import__('secrets').token_urlsafe(24))
         sample = client.post('/api/sample').get_json()
         class Model:
             calls = []

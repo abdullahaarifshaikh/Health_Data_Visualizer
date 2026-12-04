@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import app as web
 
 client = web.app.test_client()
+with client.session_transaction() as session:
+    session.update(login_id='test', owner=__import__('secrets').token_urlsafe(24))
 sample = client.post('/api/sample').get_json()
 print('Synthetic dataset:', sample['profile']['rows'], 'rows', flush=True)
 expected = sum(row[1] for row in web.datasets[next(iter(web.datasets))]['frame'].itertuples(index=False, name=None)) / sample['profile']['rows']

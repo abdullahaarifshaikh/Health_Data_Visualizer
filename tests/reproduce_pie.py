@@ -27,6 +27,8 @@ def traced_execute(agent, code):
         raise
 
 client = web.app.test_client()
+with client.session_transaction() as session:
+    session.update(login_id='test', owner=__import__('secrets').token_urlsafe(24))
 client.post('/api/sample')
 frame = next(iter(web.datasets.values()))['frame']
 with patch.object(Agent, 'execute_code', traced_execute):

@@ -84,13 +84,15 @@ class WorkflowTests(unittest.TestCase):
 class AppTests(unittest.TestCase):
     def setUp(self):
         self.client = web.app.test_client()
+        with self.client.session_transaction() as session:
+            session.update(login_id='test', owner=__import__('secrets').token_urlsafe(24))
         web.datasets.clear()
 
     def test_sample_profile_and_isolation(self):
         data = self.client.post('/api/sample').get_json()
         self.assertEqual(data['profile']['rows'], 180)
         self.assertGreater(data['profile']['missing_cells'], 0)
-        self.assertEqual(web.app.test_client().get('/api/dataset').get_json(), {})
+        self.assertEqual(web.app.test_client().get('/api/dataset').status_code, 401)
 
     def test_csv_and_excel_upload(self):
         response = self.client.post('/api/upload', data={'file': (io.BytesIO(b'age,bpm\n20,70\n40,80\n'), 'class.csv')})
@@ -125,7 +127,7 @@ class AppTests(unittest.TestCase):
         self.assertEqual(second.status_code, 200)
         self.assertEqual(backend.calls[1][1][0]['question'], 'Mean age?')
         self.client.post('/api/clear')
-        self.assertEqual(self.client.get('/api/dataset').get_json(), {})
+        self.assertEqual(self.client.get('/api/dataset').get_json(), {'chats': []})
 
 
 if __name__ == '__main__':

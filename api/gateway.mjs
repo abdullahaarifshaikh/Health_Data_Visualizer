@@ -4,7 +4,7 @@ import {storage} from '../server/storage.mjs';
 import {digest as sourceDigest, requirementsDigest, files as backendFiles} from '../server/backend-bundle.generated.mjs';
 
 export const config = {api: {bodyParser: false}};
-const routes = new Set(['status', 'dataset', 'sample', 'upload', 'chat', 'clear', 'chats']);
+const routes = new Set(['status', 'dataset', 'sample', 'upload', 'chat', 'clear', 'chats', 'account', 'cancel']);
 let ready;
 let readyUntil = 0;
 
@@ -52,7 +52,7 @@ async function backend() {
         HEALTHLENS_REVISION: `${sourceDigest}:${process.env.VERCEL_URL || 'local'}`,
         ANALYSIS_BACKEND: process.env.ANALYSIS_BACKEND || 'education',
         HOST: '0.0.0.0', PORT: '5000', PYTHONUTF8: '1',
-        HEALTHLENS_STORAGE_URL: 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'health-data-visualizer-eight.vercel.app') + '/api/storage'
+        HEALTHLENS_STORAGE_URL: process.env.HEALTHLENS_STORAGE_URL || 'https://' + (process.env.VERCEL_PROJECT_PRODUCTION_URL || 'health-data-visualizer-eight.vercel.app') + '/api/storage'
       }, timeoutMs: 100_000
     });
     if (result.exitCode !== 0) throw new Error('Backend startup failed');
@@ -73,7 +73,8 @@ export default async function handler(req, res) {
     return res.status(403).json({error: 'Cross-origin requests are not allowed.'});
   try {
     const base = await backend();
-    const headers = {'X-HealthLens-Proxy': process.env.APP_PROXY_SECRET};
+    const headers = {'X-HealthLens-Proxy': process.env.APP_PROXY_SECRET,
+      'X-HealthLens-Client': String(req.headers['x-vercel-forwarded-for'] || req.socket.remoteAddress || '')};
     if (req.headers.cookie) headers.cookie = req.headers.cookie;
     if (req.headers['content-type']) headers['content-type'] = req.headers['content-type'];
     if (req.headers.accept) headers.accept = req.headers.accept;

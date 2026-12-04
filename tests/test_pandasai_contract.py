@@ -42,7 +42,7 @@ class PandasAIContractTest(unittest.TestCase):
         name = DataFrame(frame).schema.name
         response = SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(
             content=f"df = execute_sql_query('SELECT AVG(age) AS mean_age FROM {name}')\nresult = {{'type': 'number', 'value': float(df.iloc[0, 0])}}"))])
-        with patch.dict(os.environ, {'GOOGLE_API_KEY': 'test-not-a-real-key'}), \
+        with patch.dict(os.environ, {'GOOGLE_API_KEY': 'test-not-a-real-key', 'GEMINI_MODEL': 'gemini-3.6-flash'}), \
              patch('pandasai_docker.DockerSandbox', RecordingSandbox), \
              patch('pandasai_litellm.litellm.completion', return_value=response) as completion:
             result = PandasAIBackend().analyze(frame, 'Mean age?', [])

@@ -36,7 +36,7 @@ def session_secret():
 
 
 class Workspace:
-    def __init__(self, owner, root=None, remote=None):
+    def __init__(self, owner, root=None, remote=None, require_existing=False):
         if not re.fullmatch(r'[A-Za-z0-9_-]{20,80}', owner):
             raise ValueError('Invalid workspace.')
         self.owner = owner
@@ -47,6 +47,8 @@ class Workspace:
         self.lock = threading.RLock()
         if self.remote:
             self.restore()
+        if require_existing and not self.path.is_file():
+            raise FileNotFoundError(self.path)
         self.conn = sqlite3.connect(self.path, check_same_thread=False, timeout=30)
         self.conn.execute('PRAGMA busy_timeout=30000')
         self.conn.execute('PRAGMA secure_delete=ON')
@@ -112,6 +114,7 @@ class Workspace:
         chats = {}
         for key, chat in data.get('chats', {}).items():
             chats[key] = {k: chat.get(k, []) for k in ('responses', 'history')}
+            chats[key]['checkpoint'] = chat.get('checkpoint')
             chats[key]['turns'] = [messages_to_dict(turn) for turn in chat.get('turns', [])]
         payload = {'name': data['name'], 'frame': data['frame'].to_json(orient='table', date_format='iso'),
                    'active_chat': data['active_chat'], 'chats': chats}
