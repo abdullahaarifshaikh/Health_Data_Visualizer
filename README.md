@@ -101,11 +101,3 @@ This release adds login ID and password, account-scoped chat history, a dataset 
 Run `npm run build` and `python -m unittest discover -s tests -v` before deploying. After deployment, verify sign-in from a separate browser session, restore a saved chat, start a new chat and confirm the dataset picker appears, then stop an answer. Keep the existing production session signing secret and private storage configuration so current browser sessions can still be recognized.
 
 Release verification (2026-12-04): The production build and all 41 backend tests passed. The local browser check did not complete. Production deploys from GitHub's `main` branch.
-
-
-## Interface design references
-
-- [Frontend Design skill](https://github.com/anthropics/skills/blob/main/skills/frontend-design/SKILL.md) for planning and critiquing interface changes.
-- [GOV.UK button groups](https://design-system.service.gov.uk/components/button/#button-group) for grouping related actions and distinguishing the primary action.
-
-For HealthLens, check desktop and narrow layouts before publishing a visual change. Keep paired actions aligned with matching dimensions and use fill or outline to distinguish priority. Scope overrides to the affected component so shared styles do not change other screens.
