@@ -41,3 +41,6 @@ header{height:48px;padding:0 20px}.header-actions{gap:8px}header .text-button{pa
 #account-form input { padding: 10px; border: 1px solid; border-radius: 8px; font: inherit; }
 #account-form div { display: flex; gap: 8px; flex-wrap: wrap; }
 #account-error { margin: 0; }
+
+.welcome-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.welcome-actions button { min-height: 44px; }

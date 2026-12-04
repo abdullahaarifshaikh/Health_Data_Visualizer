@@ -105,7 +105,7 @@ function questionButton(question) {
 
 function setBusy(value) {
   busy = value;
-  for (const selector of ['#upload-button', '#sample', '#clear', '#new-chat']) $(selector).disabled = value || (selector === '#clear' && !dataset);
+  for (const selector of ['#upload-button', '#welcome-upload', '#sample', '#clear', '#new-chat']) $(selector).disabled = value || (selector === '#clear' && !dataset);
   document.querySelectorAll('#chat-list button').forEach(button => button.disabled = value);
   $('#send').disabled = value || !dataset;
   $('#logout').disabled = value;
@@ -207,7 +207,9 @@ async function ask(question, run, onProgress) {
   return answer;
 }
 
-$('#upload-button').onclick = () => $('#file').click();
+for (const selector of ['#upload-button', '#welcome-upload']) {
+  $(selector).onclick = () => $('#file').click();
+}
 $('#file').onchange = async () => {
   const file = $('#file').files[0]; if (!file) return;
   if (file.size > MAX_UPLOAD_MB * 1024 * 1024) { notice(`Choose a file smaller than ${MAX_UPLOAD_MB} MB.`); return; }
