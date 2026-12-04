@@ -50,9 +50,11 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     page.goto('http://127.0.0.1:5019', wait_until='domcontentloaded')
     import secrets
+    page.locator('#account-toggle').click()
+    assert page.locator('#account-title').inner_text() == 'Create your HealthLens account'
     page.locator('#login-id').fill('browser-' + secrets.token_hex(6))
     page.locator('#password').fill(secrets.token_urlsafe(18))
-    page.get_by_role('button', name='Create account').click()
+    page.locator('#password').press('Enter')
     page.locator('#upload-button').wait_for()
     assert page.locator('#chat-form').bounding_box()['height'] <= 60
     assert page.locator('.content').bounding_box()['width'] <= 816

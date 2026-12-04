@@ -318,13 +318,32 @@ function accountAction(action, fields = {}) {
     body: JSON.stringify({action, ...fields})});
 }
 
+let accountMode = 'login';
+
+function setAccountMode(mode) {
+  accountMode = mode;
+  const registering = mode === 'register';
+  $('#account-title').textContent = registering ? 'Create your HealthLens account' : 'Sign in to HealthLens';
+  $('#account-submit').textContent = registering ? 'Create account' : 'Sign in';
+  $('#account-toggle').textContent = registering ? 'Back to sign in' : 'Create account';
+  $('#password').autocomplete = registering ? 'new-password' : 'current-password';
+  $('#password').minLength = registering ? 12 : 0;
+  $('#password-hint').hidden = !registering;
+  $('#account-error').textContent = '';
+}
+
+$('#account-toggle').onclick = () => {
+  setAccountMode(accountMode === 'login' ? 'register' : 'login');
+  $('#login-id').focus();
+};
+
 $('#account-form').onsubmit = async event => {
   event.preventDefault();
   const buttons = [...event.currentTarget.querySelectorAll('button')];
   buttons.forEach(button => { button.disabled = true; });
   $('#account-error').textContent = '';
   try {
-    await accountAction(event.submitter.value, {login_id: $('#login-id').value, password: $('#password').value});
+    await accountAction(accountMode, {login_id: $('#login-id').value, password: $('#password').value});
     $('#password').value = '';
     await openWorkspace();
   } catch (error) { $('#account-error').textContent = error.message; }
@@ -335,6 +354,7 @@ $('#logout').onclick = async () => {
   setBusy(true);
   try {
     await accountAction('logout');
+    setAccountMode('login');
     document.body.classList.add('signed-out');
     showDataset({});
     $('#question').value = '';

@@ -2,11 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>HealthLens</title><link rel="stylesheet" href="/static/style.css"></head>
 <body class="signed-out"><section id="account-panel">
 <form id="account-form">
-<h1>HealthLens</h1>
-<label>Login ID <input id="login-id" autocomplete="username" required minlength="3" maxlength="40"></label>
+<h1 id="account-title">Sign in to HealthLens</h1>
+<label>Username or email <input id="login-id" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="254"></label>
 <label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="128"></label>
-<div><button class="primary" type="submit" value="login">Sign in</button>
-<button class="secondary" type="submit" value="register">Create account</button></div>
+<p id="password-hint" hidden>Use at least 12 characters.</p>
+<div><button id="account-submit" class="primary" type="submit">Sign in</button>
+<button id="account-toggle" class="secondary" type="button">Create account</button></div>
 <p id="account-error" role="status"></p>
 </form></section><aside class="sidebar" id="sidebar"><a class="brand" href="/">✳ <span>HealthLens</span></a>
 <button id="new-chat" class="secondary">＋ New chat</button>

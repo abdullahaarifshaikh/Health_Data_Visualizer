@@ -87,11 +87,12 @@ def account():
         session.clear()
         return jsonify(ok=True)
     login_id, password = body.get('login_id'), body.get('password')
-    if (action not in ('register', 'login') or not isinstance(login_id, str)
-            or not re.fullmatch(r'[a-zA-Z0-9_.-]{3,40}', login_id.strip())
+    login_id = login_id.strip().lower() if isinstance(login_id, str) else ''
+    valid_id = re.fullmatch(r'[a-z0-9_.-]{3,40}', login_id) or (
+        len(login_id) <= 254 and re.fullmatch(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+", login_id))
+    if (action not in ('register', 'login') or not valid_id
             or not isinstance(password, str) or not 1 <= len(password) <= 128):
-        return jsonify(error='Enter a valid login ID and password.'), 400
-    login_id = login_id.strip().lower()
+        return jsonify(error='Enter a username or email and a password. Usernames must have 3 to 40 letters, numbers, dots, hyphens, or underscores.'), 400
     if action == 'register' and len(password) < 12:
         return jsonify(error='Use at least 12 characters for your password.'), 400
 

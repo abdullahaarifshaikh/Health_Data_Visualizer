@@ -6,7 +6,7 @@ import app as web
 class ChatTests(unittest.TestCase):
     def test_account_history_and_fresh_dataset(self):
         client = web.app.test_client()
-        credentials = {'login_id': 'test-' + secrets.token_hex(6), 'password': secrets.token_urlsafe(18)}
+        credentials = {'login_id': 'test-' + secrets.token_hex(6) + '@example.com', 'password': secrets.token_urlsafe(18)}
         self.assertEqual(client.post('/api/account', json={'action': 'register', **credentials}).status_code, 200)
         original = client.post('/api/sample').get_json()
         first = original['chats'][0]
