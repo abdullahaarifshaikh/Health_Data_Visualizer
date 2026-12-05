@@ -92,7 +92,7 @@ function showDataset(data) {
     const card = el('div', undefined, 'response'); block.append(card); $('#conversation').append(block);
     renderAnswer(card, turn.result, turn.trace || []);
   }
-  $('#send').disabled = busy;
+  updateComposerAction();
   $('#composer-hint').textContent = 'Ask a question or follow up · Enter to send';
 }
 
@@ -103,11 +103,21 @@ function questionButton(question) {
   return button;
 }
 
+function updateComposerAction() {
+  const button = $('#send');
+  const label = currentRun ? 'Stop generating' : 'Send message';
+  button.type = currentRun ? 'button' : 'submit';
+  button.dataset.action = currentRun ? 'stop' : 'send';
+  button.setAttribute('aria-label', label);
+  button.title = label;
+  button.disabled = currentRun ? currentRun.stopped : busy || !dataset;
+}
+
 function setBusy(value) {
   busy = value;
   for (const selector of ['#upload-button', '#welcome-upload', '#sample', '#clear', '#new-chat']) $(selector).disabled = value || (selector === '#clear' && !dataset);
   document.querySelectorAll('#chat-list button').forEach(button => button.disabled = value);
-  $('#send').disabled = value || !dataset;
+  updateComposerAction();
   $('#logout').disabled = value;
   document.querySelectorAll('.suggestions button, .followups button').forEach(button => button.disabled = value);
   $('#composer-hint').textContent = value ? 'Working through your question…' : 'Ask a question or follow up · Enter to send';
@@ -268,35 +278,35 @@ $('#question').addEventListener('input', resizeComposer);
 $('#chat-form').onsubmit = async event => {
   event.preventDefault(); if (busy || !dataset) return;
   const question = $('#question').value.trim(); if (!question) return;
+  const run = {id: crypto.randomUUID(), controller: new AbortController(), stopped: false};
+  currentRun = run;
   setBusy(true);
   const turn = el('div', undefined, 'turn'); turn.append(el('div', question, 'user-message'));
   const card = el('div', undefined, 'response'), loading = el('div', 'Reading your question', 'response-label loading');
   card.append(loading); turn.append(card); $('#conversation').append(turn); $('#question').value = '';
   resizeComposer();
   turn.scrollIntoView({behavior: 'smooth', block: 'nearest'});
-  const run = {id: crypto.randomUUID(), controller: new AbortController(), stopped: false};
-  currentRun = run;
-  $('#stop').hidden = false;
-  $('#stop').disabled = false;
   const started = Date.now(); let phase = 'Reading your question';
   const timer = setInterval(() => { loading.textContent = `${phase} · ${Math.floor((Date.now() - started) / 1000)}s`; }, 1000);
   try {
     const data = await ask(question, run, message => { phase = message; loading.textContent = message; });
     if (run.stopped || data.type === 'stopped') { turn.remove(); notice('Answer stopped.'); return; }
+    currentRun = null;
+    updateComposerAction();
     renderAnswer(card, data.result, data.trace);
     const updated = await api('/api/dataset'); dataset = updated; renderChats(updated);
   } catch (error) {
     if (run.stopped) { turn.remove(); notice('Answer stopped.'); return; }
     card.classList.add('error'); card.replaceChildren(el('div', 'LET’S TRY THAT AGAIN', 'response-label'), el('p', error.message));
     $('#question').value = question;
-  } finally { clearInterval(timer); currentRun = null; $('#stop').hidden = true; setBusy(false); }
+  } finally { clearInterval(timer); currentRun = null; setBusy(false); }
 };
 
-$('#stop').onclick = async () => {
+$('#send').onclick = async () => {
   const run = currentRun;
-  if (!run) return;
-  $('#stop').disabled = true;
+  if (!run || run.stopped) return;
   run.stopped = true;
+  updateComposerAction();
   try {
     await api('/api/cancel', {method: 'POST', headers: {'Content-Type': 'application/json'},
       body: JSON.stringify({run_id: run.id}), signal: AbortSignal.timeout(2000)});
